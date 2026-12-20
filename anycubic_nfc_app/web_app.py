@@ -1,5 +1,6 @@
 import argparse
 import os
+from pathlib import Path
 import threading
 import time
 from typing import Any, Optional
@@ -8,6 +9,11 @@ from flask import Flask, render_template, request
 from flask_socketio import SocketIO
 
 from .filaments import FILAMENT_PRESETS
+from .filament_profiles import (
+    delete_custom_profile,
+    get_profile_library,
+    save_custom_profile,
+)
 from .nfc_manager import SpoolReader, NFCReader
 from .settings import load_settings, save_settings
 from .updater import UpdateError, check_for_update, download_update, launch_update_installer
@@ -32,6 +38,7 @@ spool_reader: SpoolReader = SpoolReader(selected_reader=settings.get("selected_r
 operation_lock = threading.Lock()
 update_lock = threading.Lock()
 available_update: Optional[dict[str, Any]] = None
+profile_store_path: Optional[Path] = None
 
 
 @app.route("/", methods=["GET", "POST"])
@@ -39,8 +46,72 @@ def root():
     """
     Root page
     """
-    return render_template("root.html", filament_presets=FILAMENT_PRESETS,
-                           filament_types=SpoolReader.get_available_filament_types())
+    return render_template(
+        "root.html",
+        filament_presets=FILAMENT_PRESETS,
+        filament_types=SpoolReader.get_available_filament_types(),
+        filament_library=get_profile_library(profile_store_path),
+    )
+
+
+def _emit_profile_library() -> None:
+    socketio.emit("profile_library", get_profile_library(profile_store_path))
+
+
+@socketio.on("save_profile")
+def save_profile(data: Optional[dict[str, Any]] = None):
+    """Validate and persist a personal filament profile."""
+    payload = data if isinstance(data, dict) else {}
+    try:
+        profile = save_custom_profile(
+            payload.get("brand"),
+            payload.get("name"),
+            payload.get("data"),
+            overwrite=payload.get("overwrite") is True,
+            path=profile_store_path,
+        )
+    except FileExistsError as error:
+        socketio.emit("profile_saved", {
+            "success": False,
+            "duplicate": True,
+            "message": str(error),
+        }, to=request.sid)
+        return
+    except (ValueError, TypeError, OSError) as error:
+        socketio.emit("profile_saved", {
+            "success": False,
+            "duplicate": False,
+            "message": str(error) or "The profile could not be saved.",
+        }, to=request.sid)
+        return
+    socketio.emit("profile_saved", {
+        "success": True,
+        "profile": profile,
+    }, to=request.sid)
+    _emit_profile_library()
+
+
+@socketio.on("delete_profile")
+def delete_profile(data: Optional[dict[str, Any]] = None):
+    """Delete a personal profile without allowing bundled data to change."""
+    payload = data if isinstance(data, dict) else {}
+    profile_id = payload.get("id")
+    try:
+        deleted = delete_custom_profile(profile_id, path=profile_store_path)
+    except OSError as error:
+        socketio.emit("profile_deleted", {
+            "success": False,
+            "message": str(error) or "The profile could not be deleted.",
+        }, to=request.sid)
+        return
+    if not deleted:
+        socketio.emit("profile_deleted", {
+            "success": False,
+            "message": "Only existing personal profiles can be deleted.",
+        }, to=request.sid)
+        return
+    socketio.emit("profile_deleted", {"success": True, "id": profile_id}, to=request.sid)
+    _emit_profile_library()
 
 
 @socketio.on("ping")
