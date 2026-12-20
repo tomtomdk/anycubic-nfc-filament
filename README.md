@@ -1,15 +1,15 @@
 # SpoolTag Studio
 
-SpoolTag Studio is an offline Linux and Windows desktop utility for reading and writing filament profile data on NFC tags used with Anycubic ACE-compatible workflows. It provides a native desktop window, a persistent light/dark theme, live PC/SC reader selection, filament presets, tag reading and writing, and raw dump export.
+SpoolTag Studio is an offline Linux and Windows desktop utility for reading and writing filament profile data on NFC tags used with Anycubic ACE-compatible workflows. It provides a native desktop window, a persistent light/dark theme, live NFC reader selection, a brand-based filament library, tag reading and writing, and raw dump export.
 
 This is an unofficial community utility. Anycubic is a trademark of its respective owner and does not endorse this project.
 
 ## Download
 
-- [Portable Linux x86-64 bundle](dist/SpoolTagStudio-0.3.1-linux-x86_64.tar.gz)
-- [Installable Linux x86-64 package](dist/SpoolTagStudio-0.3.1-linux-amd64.deb)
+- [Portable Linux x86-64 bundle](dist/SpoolTagStudio-0.4.0-linux-x86_64.tar.gz)
+- [Installable Linux x86-64 package](dist/SpoolTagStudio-0.4.0-linux-amd64.deb)
 - [Portable Windows application](dist/SpoolTagStudio.exe)
-- [Windows installer](dist/installer/SpoolTagStudio-Setup-0.3.1.exe)
+- [Windows installer](dist/installer/SpoolTagStudio-Setup-0.4.0.exe)
 - [SHA-256 checksums](dist/SHA256SUMS.txt)
 
 ### Install on Linux
@@ -17,7 +17,7 @@ This is an unofficial community utility. Anycubic is a trademark of its respecti
 For Debian, Ubuntu, Linux Mint, Pop!_OS, and related x86-64 distributions:
 
 ```bash
-sudo apt install ./dist/SpoolTagStudio-0.3.1-linux-amd64.deb
+sudo apt install ./dist/SpoolTagStudio-0.4.0-linux-amd64.deb
 spooltag-studio
 ```
 
@@ -30,12 +30,25 @@ sudo apt remove spooltag-studio
 For the portable version, extract and run it without installation:
 
 ```bash
-tar -xzf dist/SpoolTagStudio-0.3.1-linux-x86_64.tar.gz
-cd SpoolTagStudio-0.3.1-linux-x86_64
+tar -xzf dist/SpoolTagStudio-0.4.0-linux-x86_64.tar.gz
+cd SpoolTagStudio-0.4.0-linux-x86_64
 ./SpoolTagStudio
 ```
 
 The portable executable contains Python and all Python packages. On Linux it opens a native GTK/WebKit window when the required desktop libraries are installed, and falls back to the default browser if they are unavailable. No Internet connection is needed while using it.
+
+## Filament Library
+
+Use the **Brand** and **Profile** selectors to load manufacturer starting points from Anycubic, Bambu Lab, eSUN, SUNLU, Polymaker, Prusament, Overture, ELEGOO, and Creality. Built-in profiles are read-only and include a link to their published manufacturer source where available.
+
+The save button beside the library stores the current material, color, temperature, and advanced ranges as a personal profile under any brand name. Personal profiles can be replaced or deleted without changing the bundled catalog. Brand and profile names remain local metadata; only ACE-compatible material fields are written to the NFC tag.
+
+Personal profiles are stored separately from application preferences:
+
+- Windows: `%APPDATA%\SpoolTag Studio\filament-profiles.json`
+- Linux: `${XDG_CONFIG_HOME:-~/.config}/SpoolTag Studio/filament-profiles.json`
+
+Removing or replacing the application does not remove this file. A tag read loads as an unsaved profile so it can be reviewed and saved into the library if required.
 
 ## Hardware
 

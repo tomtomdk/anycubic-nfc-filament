@@ -17,7 +17,7 @@ from anycubic_nfc_app.updater import (
 from anycubic_nfc_app.version import APP_VERSION
 
 
-def release_payload(version="0.4.0", installer_name=None):
+def release_payload(version="0.4.1", installer_name=None):
     installer_name = installer_name or f"SpoolTagStudio-{version}-linux-amd64.deb"
     base = f"{RELEASE_DOWNLOAD_PREFIX}v{version}/"
     return {
@@ -42,12 +42,12 @@ def test_release_selects_linux_asset_for_current_architecture():
     )
 
     assert update["available"] is True
-    assert update["latest_version"] == "0.4.0"
-    assert update["installer_name"] == "SpoolTagStudio-0.4.0-linux-amd64.deb"
+    assert update["latest_version"] == "0.4.1"
+    assert update["installer_name"] == "SpoolTagStudio-0.4.1-linux-amd64.deb"
 
 
 def test_release_preserves_windows_installer_support():
-    installer_name = "SpoolTagStudio-Setup-0.4.0.exe"
+    installer_name = "SpoolTagStudio-Setup-0.4.1.exe"
     update = evaluate_release(
         release_payload(installer_name=installer_name),
         current_version=APP_VERSION,
@@ -70,7 +70,7 @@ def test_release_rejects_untrusted_download_location():
 
 def test_checksum_parser_matches_only_requested_asset():
     checksum = "a" * 64
-    filename = "SpoolTagStudio-0.4.0-linux-amd64.deb"
+    filename = "SpoolTagStudio-0.4.1-linux-amd64.deb"
     contents = f"{'b' * 64}  another.deb\n{checksum}  installer/{filename}\n"
 
     assert parse_checksum_file(contents, filename) == checksum
