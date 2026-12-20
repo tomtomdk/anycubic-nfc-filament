@@ -43,6 +43,30 @@ def test_root_is_self_contained_workspace(tmp_path, monkeypatch):
     assert "code.jquery.com" not in html
 
 
+def test_root_exposes_accessible_filament_library_controls(tmp_path, monkeypatch):
+    monkeypatch.setattr(web_app, "profile_store_path", tmp_path / "filament-profiles.json")
+    html = app.test_client().get("/").get_data(as_text=True)
+
+    assert 'id="brandSelect"' in html
+    assert 'id="profileSelect"' in html
+    assert 'id="profileMeta"' in html
+    assert 'id="profileSource"' in html
+    assert 'id="saveProfileButton"' in html
+    assert 'aria-label="Save current settings as a profile"' in html
+    assert 'id="deleteProfileButton"' in html
+    assert 'aria-label="Delete personal profile"' in html
+    assert 'id="saveProfileModal"' in html
+    assert 'role="dialog"' in html
+    assert 'aria-modal="true"' in html
+    assert 'aria-labelledby="saveProfileTitle"' in html
+    assert 'id="saveProfileForm"' in html
+    assert 'id="profileBrandInput"' in html
+    assert 'maxlength="60"' in html
+    assert 'id="profileNameInput"' in html
+    assert 'id="confirmSaveProfile"' in html
+    assert 'id="cancelSaveProfile"' in html
+
+
 def test_socket_reports_reader_inventory():
     client = socketio.test_client(app)
     client.get_received()

@@ -1,5 +1,6 @@
 const socket = io();
 const presets = window.FILAMENT_PRESETS;
+let filamentLibrary = Array.isArray(window.FILAMENT_LIBRARY) ? window.FILAMENT_LIBRARY : [];
 const swatchColors = [
     "#212721", "#8a8d8f", "#d0cfca", "#ffffff", "#e6322b", "#f88192",
     "#cf4f80", "#ff7338", "#695fa2", "#3e55ab", "#23a3c7", "#3db24e",
@@ -11,6 +12,21 @@ const elements = {
     type: document.getElementById("type"),
     color: document.getElementById("colorInput"),
     swatches: document.getElementById("colorSwatches"),
+    brandSelect: document.getElementById("brandSelect"),
+    profileSelect: document.getElementById("profileSelect"),
+    profileKind: document.getElementById("profileKind"),
+    profileSource: document.getElementById("profileSource"),
+    saveProfileButton: document.getElementById("saveProfileButton"),
+    deleteProfileButton: document.getElementById("deleteProfileButton"),
+    saveProfileModal: document.getElementById("saveProfileModal"),
+    saveProfileForm: document.getElementById("saveProfileForm"),
+    profileBrandInput: document.getElementById("profileBrandInput"),
+    profileNameInput: document.getElementById("profileNameInput"),
+    brandOptions: document.getElementById("brandOptions"),
+    saveProfileError: document.getElementById("saveProfileError"),
+    confirmSaveProfile: document.getElementById("confirmSaveProfile"),
+    cancelSaveProfile: document.getElementById("cancelSaveProfile"),
+    closeSaveProfile: document.getElementById("closeSaveProfile"),
     readerSelect: document.getElementById("readerSelect"),
     readerDetail: document.getElementById("readerDetail"),
     refreshReaders: document.getElementById("refreshReaders"),
@@ -49,6 +65,8 @@ let activeOperation = null;
 let operationCancelled = false;
 let toastTimer = null;
 let updatesInitialized = false;
+let selectedProfileId = "";
+let pendingProfileOverwrite = false;
 const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
 
 function getSavedTheme() {
@@ -182,6 +200,7 @@ swatchColors.forEach((color) => {
     button.addEventListener("click", () => {
         elements.color.value = color;
         updateSwatchSelection();
+        markProfileUnsaved();
     });
     elements.swatches.appendChild(button);
 });
@@ -233,6 +252,184 @@ function loadFilamentData(data) {
     updateSwatchSelection();
 }
 
+function uniqueBrands() {
+    return [...new Set(filamentLibrary.map((profile) => profile.brand))];
+}
+
+function getSelectedProfile() {
+    return filamentLibrary.find((profile) => profile.id === selectedProfileId) || null;
+}
+
+function setProfileMeta(profile, label = "Unsaved changes") {
+    elements.profileSource.hidden = true;
+    elements.profileSource.removeAttribute("href");
+    if (!profile) {
+        elements.profileKind.textContent = label;
+        elements.deleteProfileButton.disabled = true;
+        return;
+    }
+    const personal = profile.kind === "custom";
+    elements.profileKind.textContent = personal ? "Personal profile" : "Built-in profile";
+    elements.deleteProfileButton.disabled = !personal;
+    if (!personal && profile.source_url) {
+        elements.profileSource.href = profile.source_url;
+        elements.profileSource.hidden = false;
+    }
+}
+
+function markProfileUnsaved(label = "Unsaved changes") {
+    selectedProfileId = "";
+    elements.profileSelect.value = "";
+    setProfileMeta(null, label);
+}
+
+function selectProfile(profileId) {
+    const profile = filamentLibrary.find((item) => item.id === profileId);
+    if (!profile) {
+        markProfileUnsaved();
+        return;
+    }
+    selectedProfileId = profile.id;
+    elements.brandSelect.value = profile.brand;
+    elements.profileSelect.value = profile.id;
+    loadFilamentData(profile.data);
+    setProfileMeta(profile);
+}
+
+function renderProfiles(preferredProfileId = "", selectFirst = false) {
+    const profiles = filamentLibrary.filter((profile) => profile.brand === elements.brandSelect.value);
+    const fragment = document.createDocumentFragment();
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "Select profile";
+    fragment.appendChild(placeholder);
+    profiles.forEach((profile) => {
+        const option = document.createElement("option");
+        option.value = profile.id;
+        option.textContent = profile.kind === "custom" ? `${profile.name} (Personal)` : profile.name;
+        fragment.appendChild(option);
+    });
+    elements.profileSelect.replaceChildren(fragment);
+
+    const candidate = profiles.some((profile) => profile.id === preferredProfileId)
+        ? preferredProfileId
+        : selectFirst && profiles.length ? profiles[0].id : "";
+    if (candidate) selectProfile(candidate);
+    else markProfileUnsaved("No profile selected");
+}
+
+function renderLibrary(preferredProfileId = "", selectFirst = false) {
+    const selected = filamentLibrary.find((profile) => profile.id === preferredProfileId);
+    const previousBrand = selected?.brand || elements.brandSelect.value;
+    const brands = uniqueBrands();
+    const fragment = document.createDocumentFragment();
+    brands.forEach((brand) => {
+        const option = document.createElement("option");
+        option.value = brand;
+        option.textContent = brand;
+        fragment.appendChild(option);
+    });
+    elements.brandSelect.replaceChildren(fragment);
+    elements.brandSelect.value = brands.includes(previousBrand) ? previousBrand : brands[0] || "";
+
+    const brandSuggestions = document.createDocumentFragment();
+    brands.forEach((brand) => {
+        const option = document.createElement("option");
+        option.value = brand;
+        brandSuggestions.appendChild(option);
+    });
+    elements.brandOptions.replaceChildren(brandSuggestions);
+    renderProfiles(preferredProfileId, selectFirst);
+}
+
+function setSaveProfileDialog(open) {
+    elements.saveProfileModal.hidden = !open;
+    if (!open) {
+        pendingProfileOverwrite = false;
+        elements.saveProfileError.hidden = true;
+        elements.confirmSaveProfile.disabled = false;
+        elements.confirmSaveProfile.innerHTML = '<i data-lucide="save"></i> Save profile';
+        lucide.createIcons({attrs: {"stroke-width": 1.8}});
+    }
+}
+
+elements.brandSelect.addEventListener("change", () => renderProfiles("", true));
+elements.profileSelect.addEventListener("change", () => {
+    if (elements.profileSelect.value) selectProfile(elements.profileSelect.value);
+    else markProfileUnsaved("No profile selected");
+});
+
+elements.saveProfileButton.addEventListener("click", () => {
+    elements.profileBrandInput.value = elements.brandSelect.value || "";
+    elements.profileNameInput.value = "";
+    setSaveProfileDialog(true);
+    elements.profileNameInput.focus();
+});
+
+[elements.cancelSaveProfile, elements.closeSaveProfile].forEach((button) => {
+    button.addEventListener("click", () => setSaveProfileDialog(false));
+});
+
+elements.saveProfileForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!elements.saveProfileForm.reportValidity() || !validateRanges()) return;
+    elements.confirmSaveProfile.disabled = true;
+    elements.saveProfileError.hidden = true;
+    socket.emit("save_profile", {
+        brand: elements.profileBrandInput.value,
+        name: elements.profileNameInput.value,
+        data: getFilamentData(),
+        overwrite: pendingProfileOverwrite
+    });
+});
+
+elements.deleteProfileButton.addEventListener("click", () => {
+    const profile = getSelectedProfile();
+    if (!profile || profile.kind !== "custom") return;
+    if (!window.confirm(`Delete ${profile.brand} / ${profile.name}?`)) return;
+    elements.deleteProfileButton.disabled = true;
+    socket.emit("delete_profile", {id: profile.id});
+});
+
+document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !elements.saveProfileModal.hidden) {
+        setSaveProfileDialog(false);
+        elements.saveProfileButton.focus();
+    }
+});
+
+socket.on("profile_saved", (result) => {
+    elements.confirmSaveProfile.disabled = false;
+    if (result.success) {
+        selectedProfileId = result.profile.id;
+        setSaveProfileDialog(false);
+        showToast("Profile saved to your filament library.");
+        return;
+    }
+    elements.saveProfileError.textContent = result.message || "The profile could not be saved.";
+    elements.saveProfileError.hidden = false;
+    if (result.duplicate) {
+        pendingProfileOverwrite = true;
+        elements.confirmSaveProfile.innerHTML = '<i data-lucide="replace"></i> Replace profile';
+        lucide.createIcons({attrs: {"stroke-width": 1.8}});
+    }
+});
+
+socket.on("profile_deleted", (result) => {
+    if (!result.success) {
+        setProfileMeta(getSelectedProfile());
+        showToast(result.message || "The profile could not be deleted.");
+        return;
+    }
+    if (selectedProfileId === result.id) selectedProfileId = "";
+    showToast("Personal profile deleted.");
+});
+
+socket.on("profile_library", (profiles) => {
+    filamentLibrary = Array.isArray(profiles) ? profiles : [];
+    renderLibrary(selectedProfileId, !selectedProfileId);
+});
+
 function validateRanges() {
     const pairs = [
         ["nozzleMinA", "nozzleMaxA", "Nozzle"],
@@ -255,8 +452,15 @@ function validateRanges() {
     return true;
 }
 
-elements.type.addEventListener("change", () => loadFilamentData(presets[elements.type.value]));
+elements.type.addEventListener("change", () => {
+    loadFilamentData(presets[elements.type.value]);
+    markProfileUnsaved();
+});
 loadFilamentData(presets[Object.keys(presets)[0]]);
+renderLibrary("", true);
+elements.form.addEventListener("input", (event) => {
+    if (!event.target.closest(".library-section")) markProfileUnsaved();
+});
 
 elements.advancedToggle.addEventListener("click", () => {
     const expanded = elements.advancedToggle.getAttribute("aria-expanded") === "true";
@@ -366,13 +570,16 @@ elements.cancelButton.addEventListener("click", () => {
     socket.emit("cancel_nfc");
 });
 
-socket.on("read_done", (result) => {
+function handleReadDone(result) {
     if (operationCancelled || activeOperation !== "read") return;
     if (!result.success) return operationFailed(result.message || "The tag could not be read. Remove it, wait a moment, and try again.", result.busy);
     loadFilamentData(result.data);
+    markProfileUnsaved("Unsaved tag profile");
     elements.modal.hidden = true;
     showToast("Tag profile loaded.");
-});
+}
+
+socket.on("read_done", handleReadDone);
 
 socket.on("write_done", (result) => {
     if (operationCancelled || activeOperation !== "write") return;
