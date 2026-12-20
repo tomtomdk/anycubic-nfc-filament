@@ -7,14 +7,18 @@ from typing import Any
 APP_NAME = "SpoolTag Studio"
 
 
-def _settings_path() -> Path:
+def config_dir() -> Path:
     if appdata := os.environ.get("APPDATA"):
         base = Path(appdata)
     elif xdg_config_home := os.environ.get("XDG_CONFIG_HOME"):
         base = Path(xdg_config_home)
     else:
         base = Path.home() / ".config"
-    return base / APP_NAME / "settings.json"
+    return base / APP_NAME
+
+
+def _settings_path() -> Path:
+    return config_dir() / "settings.json"
 
 
 def load_settings() -> dict[str, Any]:
